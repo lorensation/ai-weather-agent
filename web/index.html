@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>ReAct Weather Agent</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <main class="container">
+      <h1>🤖 ReAct Weather Agent</h1>
+      <p class="muted">Ask anything. The agent may fetch your location and the local weather.</p>
+
+      <div class="panel">
+        <button id="btnGeo">📍 Share my location</button>
+        <span id="locStatus" class="muted"></span>
+      </div>
+
+      <form id="askForm" class="panel">
+        <label for="question">Your question</label>
+        <input id="question" name="question" placeholder="e.g., What should I do this afternoon?" required />
+        <button type="submit">Ask</button>
+      </form>
+
+      <section id="result" class="panel">
+        <h2>Answer</h2>
+        <pre id="answer"></pre>
+      </section>
+    </main>
+
+    <script>
+      const API = "http://localhost:8000";
+
+      const btnGeo = document.getElementById("btnGeo");
+      const locStatus = document.getElementById("locStatus");
+      btnGeo.addEventListener("click", () => {
+        if (!navigator.geolocation) {
+          locStatus.textContent = "Geolocation is not supported by your browser.";
+          return;
+        }
+        locStatus.textContent = "Fetching your location…";
+        navigator.geolocation.getCurrentPosition(
+          async (pos) => {
+            const { latitude: lat, longitude: lon } = pos.coords;
+            try {
+              const r = await fetch(`${API}/set-location`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ lat, lon }),
+              });
+              const j = await r.json();
+              locStatus.textContent = j.ok ? "✓ Location saved." : "Could not save location.";
+            } catch (e) {
+              locStatus.textContent = "Error saving location.";
+              console.error(e);
+            }
+          },
+          (err) => {
+            locStatus.textContent = "Permission denied or unavailable.";
+            console.error(err);
+          },
+          { enableHighAccuracy: true, maximumAge: 30000, timeout: 10000 }
+        );
+      });
+
+      const form = document.getElementById("askForm");
+      const answer = document.getElementById("answer");
+      form.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        answer.textContent = "🤔 Thinking…";
+        const question = document.getElementById("question").value;
+        try {
+          const r = await fetch(`${API}/ask`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ question }),
+          });
+          const j = await r.json();
+          if (j.answer) {
+            answer.textContent = j.answer;
+          } else if (j.error) {
+            answer.textContent = "Error: " + j.error;
+          } else {
+            answer.textContent = "Unexpected response.";
+          }
+        } catch (e) {
+          answer.textContent = "Network error.";
+          console.error(e);
+        }
+      });
+    </script>
+  </body>
+</html>
